@@ -34,7 +34,8 @@ $statusLabels = [
     'entregado' => ['Pedido entregado', 'Tu compra fue entregada correctamente.'],
     'cancelado' => ['Pedido cancelado', 'El pedido no continuará.'],
 ];
-if ($paymentStatus === 'pendiente') $current = ['Pago en revisión', 'Estamos verificando el comprobante que enviaste.'];
+if ($paymentStatus === 'pendiente' && $order['metodo_pago'] === 'tarjeta') $current = ['Pago en revisión', 'Estamos verificando el cargo con Culqi. No repitas el pago.'];
+elseif ($paymentStatus === 'pendiente') $current = ['Pago en revisión', 'Estamos verificando el comprobante que enviaste.'];
 elseif ($paymentStatus === 'rechazado') $current = ['Pago no aprobado', 'Comunícate con la tienda si necesitas ayuda.'];
 else $current = $statusLabels[$fulfillment] ?? $statusLabels['recibido'];
 

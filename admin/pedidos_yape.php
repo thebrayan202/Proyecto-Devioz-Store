@@ -183,7 +183,13 @@ require __DIR__ . '/../includes/admin_header.php';
                         <?php endif; ?>
                     </section>
                 <?php endif; ?>
-                <?php if ($order['status'] === 'pendiente'): ?><div class="yape-review-actions"><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $order['id'] ?>"><input type="hidden" name="status" value="rechazado"><button class="btn btn-secondary" type="submit">Rechazar</button></form><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $order['id'] ?>"><input type="hidden" name="status" value="aprobado"><button class="btn btn-primary" type="submit">Aprobar pago</button></form></div><?php endif; ?>
+                <p>Pago con <?= e(payment_label($order['metodo_pago'])) ?></p>
+                <?php if (payment_requires_review($order['metodo_pago']) && !empty($order['receipt_url'])): ?>
+                    <a class="btn btn-secondary" target="_blank" rel="noopener" href="<?= e(url($order['receipt_url'])) ?>">Ver comprobante</a>
+                <?php endif; ?>
+                <?php if ($order['status'] === 'pendiente' && $order['metodo_pago'] === 'tarjeta'): ?>
+                    <p>Conciliar en Culqi antes de despachar o liberar la reserva.</p>
+                <?php elseif ($order['status'] === 'pendiente'): ?><p>Verifica el abono en tu aplicación antes de aprobar.</p><div class="yape-review-actions"><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $order['id'] ?>"><input type="hidden" name="status" value="rechazado"><button class="btn btn-secondary" type="submit">Rechazar</button></form><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $order['id'] ?>"><input type="hidden" name="status" value="aprobado"><button class="btn btn-primary" type="submit">Aprobar pago</button></form></div><?php endif; ?>
             </div></article>
         <?php endforeach; ?>
         <?php if (!$orders): ?><div class="empty-state"><h3>No hay pedidos en este estado</h3></div><?php endif; ?>

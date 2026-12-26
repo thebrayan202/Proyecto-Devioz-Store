@@ -1,5 +1,7 @@
 # Devioz Store / StockFlow
 
+**Actualización 1.0** · [Instalación, respaldo y pagos en XAMPP](DEVIOZ-1.0.md)
+
 ## Empieza aquí en XAMPP
 
 La carpeta debe llamarse exactamente `stockflow`, sin espacios al final, y estar
@@ -70,7 +72,7 @@ Devioz Store es una aplicación web para administrar una tienda, construida con 
 
 ## Requisitos
 
-- XAMPP con Apache, PHP 8.0 o superior y MySQL/MariaDB.
+- XAMPP con Apache, PHP 8.1 o superior y MySQL/MariaDB.
 - Navegador web moderno.
 
 Para publicar en un hosting revisa primero `DEPLOYMENT.md`. La aplicación acepta variables de entorno para no guardar credenciales de producción en el código.
@@ -216,4 +218,4 @@ No vuelvas a importarlas después de instalar con ese archivo.
 
 ## Tarjetas con Culqi
 
-Define `CULQI_PUBLIC_KEY`, `CULQI_PRIVATE_KEY`, `CULQI_WEBHOOK_SECRET` y `CULQI_MODE` en el servidor. La llave privada no se imprime en HTML; el navegador solo recibe la llave pública.
+Define `CULQI_PUBLIC_KEY`, `CULQI_PRIVATE_KEY` y `CULQI_MODE` en el servidor. El navegador solo recibe la llave pública. Consulta las limitaciones de la versión 1.0 antes de habilitar cobros.

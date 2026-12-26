@@ -7,6 +7,7 @@ require_once __DIR__ . '/culqi.php';
 $publicCartYape = yape_settings();
 $publicCartPlin = plin_settings();
 $publicCartCulqi = culqi_public_config(culqi_config());
+$publicCartCulqi['enabled'] = $publicCartCulqi['enabled'] && extension_loaded('curl');
 $publicCartCustomer = customer_profile();
 $publicCartDeliveryZones = [];
 $publicCartAddresses = [];
@@ -78,13 +79,12 @@ try {
         </ol>
         <div class="yape-modal-body checkout-step-layout">
             <div class="yape-qr-panel" id="yapePaymentPanel">
-                <span class="yape-step-label"><b>Y</b> Escanea y paga</span>
-                <?php if ($publicCartYape['qr'] !== ''): ?>
-                    <img src="<?= e(image_src($publicCartYape['qr'])) ?>" alt="Código QR de Yape de Devioz Store">
-                <?php else: ?>
-                    <span class="yape-qr-placeholder">QR</span>
-                <?php endif; ?>
-                <small>Escanea el código desde la aplicación Yape</small>
+                <?php foreach (['yape'=>$publicCartYape, 'plin'=>$publicCartPlin] as $method=>$account): ?>
+                    <?php if ($account['enabled'] && $account['qr'] !== ''): ?>
+                        <img data-qr-method="<?= $method ?>" hidden src="<?= e(image_src($account['qr'])) ?>" alt="QR de <?= ucfirst($method) ?>">
+                    <?php endif; ?>
+                <?php endforeach; ?>
+                <small id="digitalQrHelp"></small>
             </div>
             <div class="yape-payment-info">
                 <span class="yape-step-label">Total del pedido</span>
@@ -132,7 +132,7 @@ try {
                     <div class="yape-account">
                         <small id="digitalPaymentLabel"><?= $publicCartYape['phone'] !== '' ? 'Número Yape' : 'Cuenta Yape' ?></small><b id="yapePhone"><?= e($publicCartYape['phone'] ?: 'Paga escaneando el QR') ?></b>
                         <em id="digitalPaymentOwner"><?= e($publicCartYape['owner']) ?></em>
-                        <?php if ($publicCartYape['phone'] !== ''): ?><button id="copyYapePhone" type="button">Copiar número</button><?php endif; ?>
+                        <button id="copyYapePhone" type="button" hidden>Copiar número</button>
                     </div>
                     <label class="yape-receipt-upload" id="yapeReceiptUpload">
                         <span class="yape-step-label"><b>3</b> Sube tu captura</span>
@@ -143,12 +143,13 @@ try {
                 </div>
                 <div id="cardMethodFields" hidden>
                     <p>El pago con tarjeta se procesa con Culqi. Los datos de la tarjeta no pasan por StockFlow.</p>
-                    <button class="btn btn-secondary" id="culqiPayButton" type="button">Pagar con tarjeta</button>
+                    <button class="btn btn-secondary" id="culqiPayButton" type="button">Validar tarjeta con Culqi</button>
+                    <p id="cardStatus" role="status">El cobro se hará al confirmar el pedido.</p>
                 </div>
                 </div>
                 <div data-checkout-step="confirmation" hidden>
-                    <h3 tabindex="-1">Confirmacion</h3>
-                    <p>Confirma el pedido con el total actualizado.</p>
+                    <h3 tabindex="-1">Confirmación</h3>
+                    <p id="checkoutSummary"></p>
                 </div>
                 <div class="checkout-step-actions"><button class="btn btn-secondary" id="checkoutBackStep" type="button">Atrás</button><button class="btn btn-primary" id="checkoutNextStep" type="button">Continuar</button></div>
                 <button class="yape-confirm-button" id="confirmYapeOrder" type="button" disabled>Confirmar pedido</button>

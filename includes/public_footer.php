@@ -18,6 +18,9 @@
         <form id="aiShopForm"><label>Describe tu compra<textarea name="query" rows="2" placeholder="Ej.: snacks y bebidas por S/ 50" required></textarea></label><label>Presupuesto máximo<input name="budget" type="number" min="1" max="10000" step="0.01" placeholder="50.00"></label><button class="btn btn-primary" type="submit">Preparar propuesta</button></form>
         <div id="aiShopResult" class="ai-shop-result" aria-live="polite"></div>
     </aside>
+    <?php if ($publicCartCulqi['enabled']): ?>
+        <script defer src="https://checkout.culqi.com/js/v4"></script>
+    <?php endif; ?>
     <script>window.STOCKFLOW_BASE_URL = <?= json_encode(BASE_URL, JSON_UNESCAPED_SLASHES) ?>;</script>
     <script src="<?= url('assets/js/public_cart_state.js?v=' . (string) @filemtime(__DIR__ . '/../assets/js/public_cart_state.js')) ?>" defer></script>
     <script src="<?= url('assets/js/checkout_steps.js?v=' . (string) @filemtime(__DIR__ . '/../assets/js/checkout_steps.js')) ?>" defer></script>

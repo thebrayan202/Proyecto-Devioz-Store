@@ -70,7 +70,7 @@ function yape_assert_snapshot_coherence(PDO $db, array $order, array $items, arr
 {
     yape_require_transaction($db);
     $paymentMethod = (string) ($order['metodo_pago'] ?? 'yape');
-    if (!in_array($paymentMethod, ['yape', 'plin'], true)) {
+    if (!in_array($paymentMethod, ['yape', 'plin', 'tarjeta'], true)) {
         throw new RuntimeException('El pedido no corresponde a un pago digital pendiente de revisión.');
     }
     $version = (int) ($order['inventory_snapshot_version'] ?? 0);
@@ -268,7 +268,7 @@ function yape_release_manual_combo_caps(PDO $db, array $items, int $snapshotVers
 function yape_delete_provisional_movements(PDO $db, string $orderCode, string $paymentMethod): void
 {
     yape_require_transaction($db);
-    if (!in_array($paymentMethod, ['yape', 'plin'], true)) {
+    if (!in_array($paymentMethod, ['yape', 'plin', 'tarjeta'], true)) {
         throw new InvalidArgumentException('El método de pago no corresponde a una reserva provisional.');
     }
     $delete = $db->prepare('DELETE FROM inventory_movements WHERE reference = ? AND payment_method = ?');

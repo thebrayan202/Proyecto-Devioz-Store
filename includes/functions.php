@@ -81,7 +81,8 @@ function store_uploaded_image_in_database(string $temporaryPath, string $mime, s
     }
 
     try {
-        db()->exec(
+        // El DDL dentro de una compra confirmaría el stock antes de guardar el pedido.
+        if (!db()->inTransaction()) db()->exec(
             'CREATE TABLE IF NOT EXISTS uploaded_media (
                 id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
                 mime_type VARCHAR(30) NOT NULL,
@@ -134,6 +135,8 @@ function store_uploaded_image(array $file, string $folder = 'products'): string
     if ((int) $dimensions[0] * (int) $dimensions[1] > 24000000) {
         throw new RuntimeException('La imagen tiene una resolución demasiado grande. Usa un máximo aproximado de 24 megapíxeles.');
     }
+
+    if ($folder === 'receipts') return store_uploaded_image_in_database($temporaryPath, $mime, 'comprobante');
 
     $safeFolder = preg_replace('/[^a-z0-9_-]/i', '', $folder) ?: 'products';
     $relativeDirectory = 'assets/uploads/' . $safeFolder;
@@ -334,7 +337,7 @@ function payment_method_available(string $method, array $settings): bool
             $culqiFile = __DIR__ . '/culqi.php';
             if (is_file($culqiFile)) require_once $culqiFile;
         }
-        return function_exists('culqi_config') && (bool) (culqi_config()['enabled'] ?? false);
+        return extension_loaded('curl') && function_exists('culqi_config') && (bool) (culqi_config()['enabled'] ?? false);
     }
     return false;
 }
@@ -522,7 +525,7 @@ function verify_csrf(): void
 {
     $token = $_POST['csrf_token'] ?? '';
 
-    if (!is_string($token) || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
+    if (!is_string($token) || $token === '' || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
         http_response_code(419);
         exit('La sesión del formulario expiró. Regresa a la página e inténtalo nuevamente.');
     }

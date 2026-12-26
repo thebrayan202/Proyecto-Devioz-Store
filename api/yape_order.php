@@ -37,7 +37,7 @@ if ($token === '' || !hash_equals((string) ($_SESSION['csrf_token'] ?? ''), $tok
 
 $paymentMethod = (string) ($_POST['metodo_pago'] ?? '');
 $pagaConRaw = trim((string) ($_POST['paga_con'] ?? ''));
-$customerName = mb_substr(trim((string) ($_POST['cliente'] ?? '')), 0, 120);
+$customerName = mb_substr(trim((string) ($_POST['cliente'] ?? '')), 0, 100);
 $customerPhone = mb_substr(preg_replace('/[^0-9+]/', '', (string) ($_POST['telefono'] ?? '')) ?? '', 0, 20);
 $deliveryZoneId = max(0, (int) ($_POST['delivery_zone_id'] ?? 0));
 $deliveryAddress = mb_substr(trim((string) ($_POST['delivery_address'] ?? '')), 0, 255);
@@ -49,8 +49,28 @@ if (mb_strlen($customerName) < 3 || strlen(preg_replace('/\D/', '', $customerPho
     yape_response(422, ['success' => false, 'message' => 'Completa tu nombre y un número de celular válido.']);
 }
 
-if (!in_array($paymentMethod, ['efectivo', 'yape', 'plin'], true) || !payment_method_available($paymentMethod, payment_settings())) {
+$isCard = $paymentMethod === 'tarjeta';
+if ($isCard !== defined('DEVIOZ_CARD_CHECKOUT')) {
     yape_response(422, ['success' => false, 'message' => 'Selecciona un método de pago válido.']);
+}
+if (!in_array($paymentMethod, ['efectivo', 'yape', 'plin', 'tarjeta'], true) || !payment_method_available($paymentMethod, payment_settings())) {
+    yape_response(422, ['success' => false, 'message' => 'Selecciona un método de pago válido.']);
+}
+
+if ($isCard) {
+    $cardConfig = culqi_config();
+    $cardToken = (string) ($_POST['culqi_token'] ?? '');
+    $cardEmail = trim((string) ($_POST['culqi_email'] ?? ''));
+    if (!extension_loaded('curl') || !preg_match('/^tkn_' . $cardConfig['mode'] . '_[a-zA-Z0-9]{8,80}$/D', $cardToken)
+        || !filter_var($cardEmail, FILTER_VALIDATE_EMAIL) || strlen($cardEmail) > 254) {
+        yape_response(422, ['success'=>false,'message'=>'Vuelve a validar la tarjeta y tu correo en Culqi.']);
+    }
+    if (isset($_SESSION['pending_card'])) {
+        $prior = db()->prepare("SELECT order_code FROM yape_orders WHERE id=? AND status='pendiente'");
+        $prior->execute([$_SESSION['pending_card']]);
+        if ($code=$prior->fetchColumn()) yape_response(409,['success'=>false,'message'=>"El pedido $code sigue en revisión. No repitas el pago."]);
+        unset($_SESSION['pending_card']);
+    }
 }
 
 if ($paymentMethod === 'yape' || $paymentMethod === 'plin') {
@@ -316,6 +336,9 @@ try {
             : min($subtotalAmount, round((float)$coupon['discount_value'], 2));
     }
     $expectedAmount = max(0, round($subtotalAmount - $discountAmount + $deliveryFee, 2));
+    if (($isCard || isset($_POST['quoted_cents'])) && ((int) ($_POST['quoted_cents'] ?? 0) !== (int) round($expectedAmount * 100) || $expectedAmount <= 0)) {
+        throw new SaleEligibilityException('El total cambió. Vuelve a revisar tu pedido antes de pagar.');
+    }
     $pagaCon = null;
     $vuelto = 0.00;
     if ($paymentMethod === 'efectivo') {
@@ -346,10 +369,10 @@ try {
         ? store_uploaded_image($_FILES['receipt'], 'receipts')
         : '';
     $orderCode = strtoupper($paymentMethod) . '-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
-    $operationCode = ($requiresPaymentReview ? 'CAP-' : 'EFE-') . strtoupper(bin2hex(random_bytes(6)));
+    $operationCode = ($isCard ? 'TAR-' : ($requiresPaymentReview ? 'CAP-' : 'EFE-')) . strtoupper(bin2hex(random_bytes(6)));
     $trackingPin = (string) random_int(100000, 999999);
     $trackingPinHash = password_hash($trackingPin, PASSWORD_DEFAULT);
-    $status = payment_initial_status($paymentMethod);
+    $status = $isCard ? 'pendiente' : payment_initial_status($paymentMethod);
     $fulfillmentStatus = ($status === 'aprobado' && $tipoDespacho === 'entrega_rapida') ? 'listo' : 'recibido';
     $declaredAmount = $paymentMethod === 'efectivo' ? (float) $pagaCon : $expectedAmount;
 
@@ -389,7 +412,8 @@ try {
     ]);
     $orderId = (int) $connection->lastInsertId();
 
-    if ($couponId && $status === 'aprobado') {
+    if ($isCard) culqi_reserve_attempt($connection, $orderId, $cardToken);
+    if ($couponId && ($isCard || $status === 'aprobado')) {
         $connection->prepare('INSERT INTO coupon_usage(coupon_id,customer_id,order_id,discount_amount) VALUES(?,?,?,?)')->execute([$couponId,$customerId,$orderId,$discountAmount]);
         $connection->prepare('UPDATE coupons SET used_count=used_count+1 WHERE id=?')->execute([$couponId]);
     }
@@ -471,6 +495,25 @@ try {
     $_SESSION['last_order_submission'] = time();
     $_SESSION['customer_order_id'] = $orderId;
 
+    if ($isCard) {
+        // La reserva está confirmada antes del POST. Nunca volver a cobrar por un fallo de red.
+        $_SESSION['pending_card'] = $orderId;
+        try {
+            $status = culqi_submit($connection, $cardConfig, [
+                'id'=>$orderId, 'order_code'=>$orderCode, 'expected_amount'=>$expectedAmount
+            ], $cardToken, $cardEmail);
+        } catch (Throwable) {
+            error_log('Devioz: conciliar el pedido ' . $orderCode);
+        }
+        if ($status !== 'pendiente') unset($_SESSION['pending_card']);
+        if ($status === 'rechazado') yape_response(402, ['success'=>false,'message'=>'Tarjeta rechazada. Se liberó la reserva.']);
+        if ($status === 'pendiente') yape_response(202, [
+            'success'=>true,'status'=>'pendiente','order_code'=>$orderCode,'tracking_pin'=>$trackingPin,
+            'tracking_url'=>url('mi_pedido.php'),'metodo_pago'=>'tarjeta','total'=>$expectedAmount,
+            'dispatch_message'=>'No vuelvas a pagar. Conserva tu código y PIN para el seguimiento.',
+        ]);
+    }
+
     // El pedido ya quedó guardado. Telegram es un aviso adicional y su caída
     // no afecta la compra ni revierte el movimiento de inventario.
     try {
@@ -492,18 +535,18 @@ try {
 } catch (SaleEligibilityException $exception) {
     if ($connection->inTransaction()) $connection->rollBack();
     yape_response(409, ['success' => false, 'message' => $exception->getMessage()]);
-} catch (RuntimeException $exception) {
-    if ($connection->inTransaction()) $connection->rollBack();
-    yape_response(422, ['success' => false, 'message' => $exception->getMessage()]);
 } catch (PDOException $exception) {
     if ($connection->inTransaction()) $connection->rollBack();
     $duplicate = (string) $exception->getCode() === '23000';
     yape_response($duplicate ? 409 : 500, [
         'success' => false,
         'message' => $duplicate
-            ? 'No se pudo generar el código del pedido. Inténtalo nuevamente.'
-            : 'No se pudo guardar el pedido. Importa la migración actualizada e inténtalo nuevamente.',
+            ? 'Pedido o pago duplicado. Revisa tus pedidos antes de continuar.'
+            : 'No se pudo guardar el pedido. Contacta a la tienda.',
     ]);
+} catch (RuntimeException $exception) {
+    if ($connection->inTransaction()) $connection->rollBack();
+    yape_response(422, ['success' => false, 'message' => $exception->getMessage()]);
 } catch (Throwable) {
     if ($connection->inTransaction()) $connection->rollBack();
     yape_response(500, ['success' => false, 'message' => 'No se pudo registrar el pedido. Inténtalo nuevamente.']);

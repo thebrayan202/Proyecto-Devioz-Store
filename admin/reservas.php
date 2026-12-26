@@ -11,7 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $released = 0;
     try {
         $connection->beginTransaction();
-        $orders = $connection->query("SELECT DISTINCT o.id FROM yape_orders o INNER JOIN stock_reservations r ON r.order_id=o.id WHERE o.status='pendiente' AND r.status='active' AND r.expires_at<=NOW() ORDER BY o.id FOR UPDATE")->fetchAll();
+        $orders = $connection->query("SELECT DISTINCT o.id FROM yape_orders o INNER JOIN stock_reservations r ON r.order_id=o.id WHERE o.status='pendiente' AND o.metodo_pago <> 'tarjeta' AND r.status='active' AND r.expires_at<=NOW() ORDER BY o.id FOR UPDATE")->fetchAll();
         foreach ($orders as $order) {
             $orderId = (int) $order['id'];
             $connection->exec('SAVEPOINT yape_expiry_order');
@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $summary = db()->query("SELECT SUM(status='active') active_count, SUM(status='converted') converted_count, SUM(status IN('released','expired')) released_count FROM stock_reservations")->fetch() ?: [];
 $rows = db()->query("SELECT r.*,o.order_code,o.status order_status,p.name product_name FROM stock_reservations r INNER JOIN yape_orders o ON o.id=r.order_id INNER JOIN products p ON p.id=r.product_id ORDER BY r.created_at DESC LIMIT 200")->fetchAll();
-$expired = (int) db()->query("SELECT COUNT(DISTINCT order_id) FROM stock_reservations WHERE status='active' AND expires_at<=NOW()")->fetchColumn();
+$expired = (int) db()->query("SELECT COUNT(DISTINCT r.order_id) FROM stock_reservations r JOIN yape_orders o ON r.order_id=o.id WHERE o.metodo_pago <> 'tarjeta' AND r.status='active' AND r.expires_at<=NOW()")->fetchColumn();
 $pageTitle = 'Reservas de stock'; $pageSubtitle = 'Controla pedidos pendientes y devuelve inventario vencido'; $activePage = 'reservations';
 require __DIR__ . '/../includes/admin_header.php';
 ?>

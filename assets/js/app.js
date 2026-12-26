@@ -1160,7 +1160,8 @@
     );
 
     const closeYapeModal = () => {
-        if (!yapeModal) return;
+        if (!yapeModal || submittingOrder) return;
+        resetCard();
         yapeModal.classList.remove('is-open');
         unregisterOverlay(yapeModal);
         window.setTimeout(() => {
@@ -1205,7 +1206,7 @@
     });
 
     copyYapePhone?.addEventListener('click', async () => {
-        const phone = yapeModal?.dataset.phone || '';
+        const phone = (checkoutPaymentMethod?.value === 'plin' ? yapeModal?.dataset.plinPhone : yapeModal?.dataset.phone) || '';
         if (!phone) return;
         try {
             await navigator.clipboard.writeText(phone);
@@ -1233,7 +1234,12 @@
     let optimizedYapeReceipt = null;
     let cashMode = 'exacto';
     let checkoutQuoteGeneration = 0;
-    let cardChargeReady = false;
+    let card = null;
+    let submittingOrder = false;
+    const resetCard = () => {
+        card = null;
+        if ($('#cardStatus')) $('#cardStatus').textContent = 'El cobro se hará al confirmar el pedido.';
+    };
     let checkoutFlow = null;
 
     const quoteTotal = () => checkoutQuote ? Number(checkoutQuote.total) : shoppingTotal();
@@ -1262,6 +1268,7 @@
     };
 
     const refreshCheckoutQuote = async () => {
+        resetCard();
         const generation = ++checkoutQuoteGeneration;
         checkoutQuote = null;
         updateCheckoutState();
@@ -1277,7 +1284,7 @@
             if (generation !== checkoutQuoteGeneration) return;
             if (!response.ok || !result.success) throw new Error(result.message || 'No se pudo calcular el total.');
             checkoutQuote = result;
-            cardChargeReady = false;
+            resetCard();
             if (yapeTotal) yapeTotal.textContent = formatMoney(result.total);
             if (checkoutQuoteStatus) checkoutQuoteStatus.textContent = `Productos: ${formatMoney(result.subtotal)} · ${result.district === 'Recojo en tienda' ? 'Recojo en tienda' : `Envío: ${formatMoney(result.delivery_fee)}`}${result.discount > 0 ? ` · Descuento: -${formatMoney(result.discount)}` : ''}. ${result.message || ''}`;
         } catch (error) {
@@ -1337,10 +1344,14 @@
         if (yapePaymentPanel) yapePaymentPanel.hidden = !['yape', 'plin'].includes(method);
         yapeModal?.classList.toggle('is-cash', method === 'efectivo');
         if (method === 'yape' || method === 'plin') {
-            const prefix = method === 'plin' ? 'plin' : '';
+            const hasQr = (method === 'plin' ? yapeModal.dataset.plinHasQr : yapeModal.dataset.hasQr) === '1';
+            const label = method === 'plin' ? 'Plin' : 'Yape';
+            $$('[data-qr-method]', yapeModal).forEach(img => { img.hidden = img.dataset.qrMethod !== method; });
+            if ($('#digitalQrHelp')) $('#digitalQrHelp').textContent = hasQr ? 'Escanea con ' + label : 'Paga al número indicado con ' + label;
             const phone = method === 'plin' ? yapeModal?.dataset.plinPhone || '' : yapeModal?.dataset.phone || '';
             const owner = method === 'plin' ? yapeModal?.dataset.plinOwner || '' : yapeModal?.dataset.owner || '';
             if (digitalPaymentLabel) digitalPaymentLabel.textContent = phone ? `Numero ${method === 'plin' ? 'Plin' : 'Yape'}` : `Cuenta ${method === 'plin' ? 'Plin' : 'Yape'}`;
+            if ($('#copyYapePhone')) $('#copyYapePhone').hidden = !phone;
             if (yapePhone) yapePhone.textContent = phone || 'Paga escaneando el QR';
             if (digitalPaymentOwner) digitalPaymentOwner.textContent = owner;
             if (yapeUploadPrompt) yapeUploadPrompt.querySelector('b').textContent = `＋ Subir captura de ${method === 'plin' ? 'Plin' : 'Yape'}`;
@@ -1383,13 +1394,16 @@
                 }
             }
         } else if (method === 'tarjeta') {
-            paymentValid = yapeModal?.dataset.cardEnabled === '1' && (cardChargeReady || total > 0);
+            paymentValid = yapeModal?.dataset.cardEnabled === '1' && card?.quote === checkoutQuote && card?.expires > Date.now() && total > 0;
         } else {
             paymentValid = (method === 'plin' ? plinConfigured : yapeConfigured) && receiptReady;
         }
 
         if (confirmYapeOrder) {
-            confirmYapeOrder.disabled = shoppingList.length === 0 || !customerValid || !phoneValid || !zoneValid || !addressValid || !paymentValid;
+            const label = {efectivo:'Efectivo', yape:'Yape', plin:'Plin', tarjeta:'Tarjeta'}[method];
+            if ($('#checkoutSummary')) $('#checkoutSummary').textContent = [label, checkoutQuote?.district, formatMoney(total)].filter(Boolean).join(' · ');
+            if (!submittingOrder) confirmYapeOrder.textContent = method === 'tarjeta' ? 'Pagar ' + formatMoney(total) : 'Confirmar pedido';
+            confirmYapeOrder.disabled = submittingOrder || shoppingList.length === 0 || !customerValid || !phoneValid || !zoneValid || !addressValid || !paymentValid;
         }
     };
 
@@ -1403,6 +1417,13 @@
     checkoutDeliveryZone?.addEventListener('change', () => {
         syncCheckoutShippingFields();
         refreshCheckoutQuote();
+    });
+    checkoutCoupon?.addEventListener('input', () => {
+        ++checkoutQuoteGeneration;
+        checkoutQuote = null;
+        resetCard();
+        if (checkoutQuoteStatus) checkoutQuoteStatus.textContent = 'Pulsa Aplicar para actualizar el total.';
+        updateCheckoutState();
     });
     applyCoupon?.addEventListener('click', refreshCheckoutQuote);
     checkoutCoupon?.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); refreshCheckoutQuote(); } });
@@ -1418,7 +1439,7 @@
         optimizedYapeReceipt = null;
         if (yapeReceiptInput) yapeReceiptInput.value = '';
         if (yapeReceiptPreview) yapeReceiptPreview.hidden = true;
-        cardChargeReady = false;
+        resetCard();
         updateCheckoutState();
     });
 
@@ -1448,10 +1469,40 @@
     });
     checkoutBackStep?.addEventListener('click', () => checkoutFlow?.back());
 
-    culqiPayButton?.addEventListener('click', async () => {
-        cardChargeReady = false;
-        showYapeStatus('Para activar tarjeta coloca tus llaves de Culqi en el servidor. StockFlow no guarda tarjetas.', 'loading');
+    culqiPayButton?.addEventListener('click', () => {
+        resetCard();
         updateCheckoutState();
+        const sdk = window.Culqi;
+        const quote = checkoutQuote;
+        const cents = Math.round(quoteTotal() * 100);
+        if (!quote || cents < 1 || !sdk || !yapeModal.dataset.culqiPublicKey) {
+            showYapeStatus('Culqi no está disponible. Revisa tu conexión o elige otro método.', 'error');
+            return;
+        }
+        window.culqi = () => {
+            if (quote !== checkoutQuote || checkoutPaymentMethod.value !== 'tarjeta' || submittingOrder) return;
+            const token = sdk.token;
+            if (!token?.id || !token.email || sdk.error) {
+                resetCard();
+                showYapeStatus('No se validó la tarjeta. Revisa tus datos en Culqi.', 'error');
+            } else {
+                card = { id: token.id, email: token.email, expires: Date.now() + 240000, quote };
+                sdk.close();
+                $('#cardStatus').textContent = 'Tarjeta validada. Continúa para confirmar el cobro.';
+                if (yapeInlineStatus) yapeInlineStatus.hidden = true;
+            }
+            updateCheckoutState();
+        };
+        try {
+            sdk.publicKey = yapeModal.dataset.culqiPublicKey;
+            sdk.settings({ title: 'Devioz Store', currency: 'PEN', amount: cents });
+            sdk.options({ lang: 'es', installments: false, paymentMethods: {
+                tarjeta: true, yape: false, bancaMovil: false, agente: false, billetera: false, cuotealo: false
+            } });
+            sdk.open();
+        } catch {
+            showYapeStatus('No se pudo abrir Culqi. Elige otro método o vuelve a intentarlo.', 'error');
+        }
     });
 
     yapeReceiptInput?.addEventListener('change', async () => {
@@ -1486,6 +1537,13 @@
     });
 
     confirmYapeOrder?.addEventListener('click', async () => {
+        if (submittingOrder || !checkoutQuote) return;
+        if (checkoutPaymentMethod.value === 'tarjeta' && (!card || card.quote !== checkoutQuote || card.expires <= Date.now())) {
+            resetCard();
+            checkoutFlow?.back();
+            showYapeStatus('Vuelve a validar tu tarjeta.', 'error');
+            return;
+        }
         const selectedMethod = checkoutPaymentMethod?.value || 'efectivo';
         const method = ['yape', 'plin', 'tarjeta'].includes(selectedMethod) ? selectedMethod : 'efectivo';
         const receipt = optimizedYapeReceipt || $('#yapeReceipt')?.files?.[0];
@@ -1516,6 +1574,12 @@
 
         const formData = new FormData();
         formData.append('csrf_token', String($('#yapeCsrfToken')?.value || ''));
+        formData.append('quoted_cents', String(Math.round(total * 100)));
+        if (method === 'tarjeta') {
+            formData.append('culqi_token', card.id);
+            formData.append('culqi_email', card.email);
+            resetCard();
+        }
         formData.append('cliente', customer);
         formData.append('telefono', phone);
         formData.append('metodo_pago', method);
@@ -1533,6 +1597,8 @@
         }))));
         if (['yape', 'plin'].includes(method)) formData.append('receipt', receipt);
 
+        submittingOrder = true;
+        if (checkoutBackStep) checkoutBackStep.disabled = true;
         confirmYapeOrder.disabled = true;
         confirmYapeOrder.textContent = 'Enviando…';
         showYapeStatus('Estamos registrando tu pedido.', 'loading');
@@ -1543,7 +1609,10 @@
             const result = await response.json();
             if (!response.ok || !result.success) throw new Error(result.message || 'No se pudo registrar el pedido.');
             completed = true;
-            const paymentMessage = ['yape', 'plin'].includes(method)
+            if (checkoutBackStep) checkoutBackStep.hidden = true;
+            const paymentMessage = method === 'tarjeta'
+                ? (result.status === 'aprobado' ? 'Pago aprobado.' : 'Pago en revisión.')
+                : ['yape', 'plin'].includes(method)
                 ? `Pedido ${result.order_code} recibido y pendiente de revisión.`
                 : `Pedido ${result.order_code} registrado. Vuelto: ${formatMoney(result.vuelto || 0)}.`;
             showYapeStatus(`¡Listo! ${paymentMessage} ${result.dispatch_message || ''}`.trim(), 'success');
@@ -1568,8 +1637,12 @@
             }
             if (yapeUploadPrompt) yapeUploadPrompt.hidden = false;
         } catch (error) {
-            showYapeStatus(error.message || 'No se pudo registrar el pedido. Inténtalo nuevamente.', 'error');
+            if (method === 'tarjeta') checkoutFlow?.back();
+            showYapeStatus(method === 'tarjeta' && (error instanceof TypeError || error instanceof SyntaxError)
+                ? 'Se perdió la conexión. Verifica tu pedido antes de volver a pagar.' : error.message, 'error');
         } finally {
+            submittingOrder = false;
+            if (checkoutBackStep) checkoutBackStep.disabled = false;
             if (!completed) {
                 confirmYapeOrder.textContent = 'Confirmar pedido';
                 updateCheckoutState();

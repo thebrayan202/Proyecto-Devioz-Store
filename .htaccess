@@ -1,0 +1,8 @@
+DirectoryIndex index.php
+Options -Indexes
+<FilesMatch "(?i)(^\.|\.(sql|zip|command|sh|log|md|ini|bak|txt|env|cjs)$)">
+    Require all denied
+</FilesMatch>
+<Files "robots.txt">
+    Require all granted
+</Files>

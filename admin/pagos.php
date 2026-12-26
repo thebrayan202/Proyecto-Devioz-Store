@@ -28,7 +28,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($whatsapp !== '' && !preg_match('/^(51)?9\d{8}$/', $whatsapp)) {
         $errors[] = 'WhatsApp debe tener 9 dígitos o incluir el código 51.';
     }
-    $currentQr = store_setting('yape_qr');
+    $plinPhone = preg_replace('/[^0-9]/', '', (string) ($_POST['plin_phone'] ?? ''));
+    $plinOwner = trim((string) ($_POST['plin_owner'] ?? ''));
+    $plinEnabled = isset($_POST['plin_enabled']);
+    $plinQr = isset($_POST['remove_plin_qr']) ? '' : store_setting('plin_qr');
+    if ($plinPhone !== '' && !preg_match('/^9[0-9]{8}$/', $plinPhone)) $errors[] = 'Revisa el celular de Plin.';
+    if (mb_strlen($plinOwner) > 100) $errors[] = 'Titular de Plin demasiado largo.';
+    try {
+        $plinQr = upload_image('plin_qr', 'payments') ?? $plinQr;
+    } catch (RuntimeException $exception) {
+        $errors[] = $exception->getMessage();
+    }
+    if ($plinEnabled && (mb_strlen($plinOwner) < 2 || ($plinPhone === '' && $plinQr === ''))) {
+        $errors[] = 'Para activar Plin registra el titular y un número o código QR.';
+    }
+    $currentQr = isset($_POST['remove_yape_qr']) ? '' : store_setting('yape_qr');
     try {
         $uploadedQr = upload_image('yape_qr', 'payments');
         if ($uploadedQr !== null) $currentQr = $uploadedQr;
@@ -49,6 +63,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (!$errors) {
+        save_store_setting('plin_enabled', $plinEnabled ? '1' : '0');
+        save_store_setting('plin_phone', $plinPhone);
+        save_store_setting('plin_owner', $plinOwner);
+        save_store_setting('plin_qr', $plinQr);
         save_store_setting('yape_enabled', $enabled);
         save_store_setting('yape_phone', $phone);
         save_store_setting('yape_owner', $owner);
@@ -70,6 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $yape = yape_settings();
+$plin = plin_settings();
 $telegram = telegram_settings();
 $products = db()->query(
     'SELECT id, code, name, price, pack_price, units_per_pack, stock, image_url
@@ -92,7 +111,7 @@ $paymentStats = db()->query(
      FROM yape_orders"
 )->fetch() ?: ['total' => 0, 'pending' => 0, 'approved_total' => 0];
 $pageTitle = 'Centro de pagos';
-$pageSubtitle = 'Configura Yape y genera cobros con los precios reales del catálogo';
+$pageSubtitle = 'Configura Yape y Plin y genera cobros con los precios reales del catálogo';
 $activePage = 'payments';
 require __DIR__ . '/../includes/admin_header.php';
 ?>
@@ -176,6 +195,22 @@ require __DIR__ . '/../includes/admin_header.php';
             </div>
             <label class="form-group"><span>WhatsApp para recibir pedidos</span><input name="order_whatsapp" value="<?= e($yape['whatsapp']) ?>" inputmode="numeric" maxlength="11" placeholder="51999999999"></label>
             <label class="form-group yape-qr-upload"><span>Código QR de Yape</span><input type="file" name="yape_qr" accept="image/jpeg,image/png,image/webp"><small>JPG, PNG o WEBP; máximo 5 MB.</small></label>
+            <?php if ($yape['qr'] !== ''): ?><label><input type="checkbox" name="remove_yape_qr"> Quitar QR actual de Yape</label><?php endif; ?>
+            <div class="telegram-settings-block">
+                <h3>Cuenta de Plin</h3>
+                <label class="switch-row"><strong>Activar pagos con Plin</strong>
+                    <span class="switch"><input type="checkbox" name="plin_enabled" value="1" <?= $plin['enabled'] ? 'checked' : '' ?>><i></i></span>
+                </label>
+                <div class="form-grid two-columns">
+                    <label class="form-group"><span>Número de Plin</span><input name="plin_phone" value="<?= e($plin['phone']) ?>" inputmode="numeric" maxlength="9"></label>
+                    <label class="form-group"><span>Titular de Plin</span><input name="plin_owner" maxlength="100" value="<?= e($plin['owner']) ?>"></label>
+                </div>
+                <label class="form-group yape-qr-upload"><span>Código QR de Plin</span><input type="file" name="plin_qr" accept="image/jpeg,image/png,image/webp"></label>
+                <?php if ($plin['qr'] !== ''): ?>
+                    <img width="140" src="<?= e(image_src($plin['qr'])) ?>" alt="QR de Plin actual">
+                    <label><input type="checkbox" name="remove_plin_qr"> Quitar QR actual de Plin</label>
+                <?php endif; ?>
+            </div>
             <div class="telegram-settings-block">
                 <div class="panel-heading"><div><span class="step-badge">03</span><h2>Notificaciones por Telegram</h2><p>Recibe un aviso adicional cada vez que se registre un pedido.</p></div></div>
                 <label class="switch-row">

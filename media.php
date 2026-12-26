@@ -14,6 +14,17 @@ if (!$id) {
 }
 
 try {
+    $receipt = db()->prepare('SELECT 1 FROM yape_orders WHERE receipt_url = ? LIMIT 1');
+    $receipt->execute(['media.php?id=' . $id]);
+    $private = (bool) $receipt->fetchColumn();
+    if ($private) {
+        require_once __DIR__ . '/includes/functions.php';
+        header('Cache-Control: private, no-store');
+        if (!is_admin() || !in_array($_SESSION['admin_role'] ?? 'admin', ['admin','caja','atencion'], true)) {
+            http_response_code(404);
+            exit;
+        }
+    }
     $statement = db()->prepare(
         'SELECT mime_type, file_size, image_data, created_at
          FROM uploaded_media
@@ -40,7 +51,7 @@ if (trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
 header('Content-Type: ' . $media['mime_type']);
 header('Content-Length: ' . (int) $media['file_size']);
 header('Content-Disposition: inline');
-header('Cache-Control: public, max-age=31536000, immutable');
+if (!$private) header('Cache-Control: public, max-age=31536000, immutable');
 header('ETag: ' . $etag);
 header('X-Content-Type-Options: nosniff');
 $imageData = $media['image_data'];
