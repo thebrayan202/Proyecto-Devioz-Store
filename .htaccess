@@ -1,8 +1,22 @@
 DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
+</IfModule>
 Options -Indexes
-<FilesMatch "(?i)(^\.|\.(sql|zip|command|sh|log|md|ini|bak|txt|env|cjs)$)">
+<FilesMatch "(?i)(^\.|\.(sql|zip|command|sh|log|md|ini|bak|txt|env|cjs|sha256)$)">
     Require all denied
 </FilesMatch>
 <Files "robots.txt">
     Require all granted
 </Files>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always set Content-Security-Policy "default-src 'self' https: data:; img-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https://checkout.culqi.com https://js.culqi.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.culqi.com; frame-src 'self' https://*.culqi.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" "expr=%{HTTPS} == 'on'"
+</IfModule>

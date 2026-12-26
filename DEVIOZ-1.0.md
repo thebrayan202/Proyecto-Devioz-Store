@@ -1,10 +1,16 @@
 # Devioz Store 1.0 para XAMPP
 
-## Actualización local en Mac
+## Instalador para una copia existente en Mac
+
+Descarga el ZIP de la rama devioz-1.0-xampp en Descargas y descomprímelo. Abre Terminal y escribe `bash ` con un espacio al final. Arrastra ACTUALIZAR_DEVIOZ.command a la ventana y pulsa Enter. El instalador revisa la versión anterior, guarda una copia del código en ~/Devioz-Respaldos y conserva los archivos de configuración de conexión y las imágenes. No ejecuta SQL. Si detecta una modificación local en un archivo que necesita sustituir, se detiene antes de instalar. La ruta esperada es /Applications/XAMPP/xamppfiles/htdocs/stockflow.
+
+Si aparece el mensaje de conexión con MySQL, usa XAMPP Manager, Manage Servers, MySQL Database, Start. Comprueba que quede en Running. Si no inicia, revisa el registro de MySQL. No vuelvas a instalar la base para solucionar un fallo de arranque.
+
+## Actualización manual y respaldo
 
 1. Conserva una copia de la carpeta actual y exporta tu base en phpMyAdmin. Desde la raíz de la tienda también puedes ejecutar `bash tools/respaldo-mac.sh`. Guarda una copia de MySQL y de las imágenes en ~/Devioz-Respaldos y comprueba que el archivo se pueda abrir. Utiliza la configuración de cliente MySQL para la contraseña. Si tu base no usa el nombre predeterminado, define DB_NAME.
 2. Para una instalación que ya tenga el esquema completo 11604 con Plin, actualiza solo el código cambiado. Conserva config/database.php, tus imágenes, los ajustes locales y cualquier regla propia de Apache. **No importes el SQL de instalación completa sobre una tienda existente. Elimina la base anterior.**
-3. En una instalación antigua comprueba en phpMyAdmin que existan uploaded_media, stock_reservations, yape_order_item_components y culqi_payment_events y que yape_orders.metodo_pago admita plin y tarjeta. Solo si falta la actualización de Plin y la base ya tiene el esquema de pedidos, revisa database/upgrade_plin_checkout.sql antes de ejecutarla. El código requiere PHP 8.1 o posterior, PDO MySQL, mbstring y Fileinfo.
+3. En una instalación antigua comprueba en phpMyAdmin que existan uploaded_media, stock_reservations, yape_order_item_components y culqi_payment_events y que yape_orders.metodo_pago admita plin y tarjeta. Solo si falta la actualización de Plin y la base ya tiene el esquema de pedidos, revisa database/upgrade_plin_checkout.sql antes de ejecutarla. Se comprobó la sintaxis de los cambios en PHP 8.0.28 y se ejecutaron las pruebas en PHP 8.4. Se requieren PDO MySQL, mbstring y Fileinfo.
 4. Inicia Apache y MySQL en XAMPP. Abre [la tienda local](http://localhost/stockflow/) y [el panel](http://localhost/stockflow/login.php). Si aparece 403 revisa la ruta, el índice, los permisos de lectura y el registro de Apache en xamppfiles/logs/error_log. El dominio público necesita un despliegue independiente.
 5. En Todos los productos verifica costo, precio, foto y stock físico de cada artículo a la venta. Revisa también los límites de combos. Los 11 604 registros importados son referencias. Evita publicar existencias sin verificar.
 6. En Centro de pagos configura por separado el titular, teléfono y QR de cada billetera. Prueba copiar el número y escanear el QR correspondiente. Antes de aprobar un pedido verifica el abono en tu aplicación. Una captura por sí sola no confirma el ingreso.
